@@ -79,51 +79,89 @@ async function initWeather() {
 
   fetchWeatherByCoords(24.8607, 67.0011, 'Karachi', 'Pakistan');
 
-  searchBtn.addEventListener('click', () => {
-    const query = searchInput.value.trim();
-    if (query) searchCityCoords(query);
-  });
+  if (searchBtn && searchInput) {
+    searchBtn.addEventListener('click', () => {
+      const query = searchInput.value.trim();
+      if (query) searchCityCoords(query);
+    });
+    searchInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') searchBtn.click();
+    });
+  }
 
-  searchInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') searchBtn.click();
-  });
-
-  geoBtn.addEventListener('click', () => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        pos => fetchWeatherByCoords(pos.coords.latitude, pos.coords.longitude, 'Current Location', ''),
-        err => alert('Geolocation failed or permission denied.')
-      );
+  if (geoBtn) geoBtn.addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      showWeatherError('Location is not supported by this browser. Search for a city instead.');
+      return;
     }
+    navigator.geolocation.getCurrentPosition(
+      pos => fetchWeatherByCoords(pos.coords.latitude, pos.coords.longitude, 'Current Location', ''),
+      () => showWeatherError('Could not get your location. Allow location access or search for a city.'),
+      { timeout: 10000, maximumAge: 300000 }
+    );
   });
 }
 
 async function searchCityCoords(cityName) {
+  const loading = document.getElementById('weather-loading');
+  if (loading) loading.classList.remove('hidden');
+  hideWeatherError();
   try {
-    const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityName)}&count=1`);
+    const params = new URLSearchParams({ name: cityName, count: '5', language: 'en', format: 'json' });
+    const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`);
+    if (!res.ok) throw new Error(`City lookup failed (HTTP ${res.status}).`);
     const data = await res.json();
-    if (data.results && data.results.length > 0) {
-      const loc = data.results[0];
-      fetchWeatherByCoords(loc.latitude, loc.longitude, loc.name, loc.country || '');
-    } else {
-      alert('City not found.');
+    if (!data.results?.length) throw new Error(`No matching city found for “${cityName}”. Check the spelling and try again.`);
+    const loc = data.results[0];
+    await fetchWeatherByCoords(loc.latitude, loc.longitude, loc.name, [loc.admin1, loc.country].filter(Boolean).join(', '));
+  } catch (error) {
+    if (error.name !== 'AbortError') {
+      console.error('Geocoding error:', error);
+      showWeatherError(error.message || 'Could not find that city. Please try again.');
     }
-  } catch (e) {
-    console.error('Geocoding error:', e);
+  } finally {
+    if (loading) loading.classList.add('hidden');
+  }
+}
+
+function hideWeatherError() {
+  const error = document.getElementById('weather-error');
+  if (error) {
+    error.textContent = ''; 
+    error.classList.add('hidden');
+  }
+}
+
+function showWeatherError(message) {
+  const error = document.getElementById('weather-error');
+  if (error) {
+    error.textContent = message;
+    error.classList.remove('hidden');
   }
 }
 
 async function fetchWeatherByCoords(lat, lon, cityName, countryName) {
   if (weatherAbortController) weatherAbortController.abort();
-  weatherAbortController = new AbortController();
-
+  const controller = new AbortController();
+  weatherAbortController = controller;
   const loading = document.getElementById('weather-loading');
-  loading.classList.remove('hidden');
+  if (loading) loading.classList.remove('hidden');
+  hideWeatherError();
 
   try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,surface_pressure&hourly=temperature_2m,weather_code,time&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,weather_code&timezone=auto`;
-    const res = await fetch(url, { signal: weatherAbortController.signal });
+    const params = new URLSearchParams({
+      latitude: String(lat),
+      longitude: String(lon),
+      current: 'temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,surface_pressure',
+      hourly: 'temperature_2m,weather_code',
+      daily: 'temperature_2m_max,temperature_2m_min,sunrise,sunset,weather_code',
+      timezone: 'auto',
+      forecast_days: '7'
+    });
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`, { signal: controller.signal });
+    if (!res.ok) throw new Error(`Weather service returned HTTP ${res.status}.`);
     const data = await res.json();
+    if (!data.current || !data.hourly || !data.daily) throw new Error(data.reason || 'Weather data is unavailable for this location.');
 
     document.getElementById('w-city').textContent = cityName;
     document.getElementById('w-country').textContent = countryName;
@@ -138,56 +176,42 @@ async function fetchWeatherByCoords(lat, lon, cityName, countryName) {
     document.getElementById('w-condition').textContent = cond.text;
     document.getElementById('w-icon').className = cond.icon;
 
-    if (data.daily && data.daily.sunrise) {
+    if (data.daily.sunrise?.[0]) {
       document.getElementById('w-sunrise').textContent = formatTimeStr(data.daily.sunrise[0]);
       document.getElementById('w-sunset').textContent = formatTimeStr(data.daily.sunset[0]);
     }
 
-    // Precise hourly timestamp match in location timezone
     const tz = data.timezone || 'UTC';
-    const nowIsoPrefix = new Date().toLocaleString('en-CA', { timeZone: tz }).replace(', ', 'T').slice(0, 13);
-    let startIndex = 0;
-    if (data.hourly && data.hourly.time) {
-      const foundIdx = data.hourly.time.findIndex(t => t.startsWith(nowIsoPrefix));
-      if (foundIdx !== -1) startIndex = foundIdx;
-    }
+    const localParts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+    const parts = Object.fromEntries(localParts.map(part => [part.type, part.value]));
+    const nowIsoPrefix = `${parts.year}-${parts.month}-${parts.day}T${parts.hour}`;
+    let startIndex = data.hourly.time.findIndex(time => time.startsWith(nowIsoPrefix));
+    if (startIndex < 0) startIndex = 0;
 
     const hourlyScroll = document.getElementById('hourly-scroll');
-    hourlyScroll.innerHTML = '';
-    for (let i = startIndex; i < startIndex + 24 && i < (data.hourly?.time?.length || 0); i++) {
-      const temp = Math.round(data.hourly.temperature_2m[i] || 0);
-      const timeFull = data.hourly.time[i];
-      const timeStr = timeFull.split('T')[1] || '';
-      const wCode = data.hourly.weather_code[i] || 0;
-      const icon = getWeatherConditionText(wCode).icon;
-
-      hourlyScroll.innerHTML += `
-        <div class="hourly-item">
-          <span>${timeStr}</span>
-          <i class="${icon}" style="margin: 8px 0; color: var(--champagne);"></i>
-          <strong>${temp}°C</strong>
-        </div>
-      `;
+    hourlyScroll.innerHTML = ''; 
+    for (let i = startIndex; i < startIndex + 24 && i < data.hourly.time.length; i++) {
+      const temp = Math.round(data.hourly.temperature_2m[i] ?? 0);
+      const timeStr = data.hourly.time[i].split('T')[1] || ''; 
+      const icon = getWeatherConditionText(data.hourly.weather_code[i] ?? 0).icon;
+      hourlyScroll.innerHTML += `<div class="hourly-item"><span>${timeStr}</span><i class="${icon}" style="margin: 8px 0; color: var(--champagne);"></i><strong>${temp}°C</strong></div>`;
     }
 
     const weeklyList = document.getElementById('weekly-forecast-list');
-    weeklyList.innerHTML = '';
-    for (let i = 0; i < 7 && i < (data.daily?.temperature_2m_max?.length || 0); i++) {
+    weeklyList.innerHTML = ''; 
+    for (let i = 0; i < 7 && i < data.daily.temperature_2m_max.length; i++) {
       const max = Math.round(data.daily.temperature_2m_max[i]);
       const min = Math.round(data.daily.temperature_2m_min[i]);
-      const dateVal = data.daily.time ? new Date(data.daily.time[i]) : new Date(Date.now() + i * 86400000);
-      const dateStr = dateVal.toLocaleDateString('en', { weekday: 'short', timeZone: tz });
-      weeklyList.innerHTML += `
-        <div class="weekly-item">
-          <span>${dateStr}</span>
-          <span>${min}° / ${max}°</span>
-        </div>
-      `;
+      const dateStr = new Date(`${data.daily.time[i]}T12:00:00`).toLocaleDateString('en', { weekday: 'short', timeZone: tz });
+      weeklyList.innerHTML += `<div class="weekly-item"><span>${dateStr}</span><span>${min}° / ${max}°</span></div>`;
     }
-  } catch (e) {
-    if (e.name !== 'AbortError') console.error('Weather fetch error:', e);
+  } catch (error) {
+    if (error.name !== 'AbortError') {
+      console.error('Weather fetch error:', error);
+      showWeatherError(error.message || 'Weather could not be loaded. Check your internet connection and try again.');
+    }
   } finally {
-    loading.classList.add('hidden');
+    if (weatherAbortController === controller && loading) loading.classList.add('hidden');
   }
 }
 
@@ -208,38 +232,14 @@ function formatTimeStr(isoStr) {
 
 /* --- 2. CURRENCY CONVERTER --- */
 let exchangeRatesData = {};
-
 async function initCurrency() {
   const fromSelect = document.getElementById('conv-from');
   const toSelect = document.getElementById('conv-to');
   const amountInput = document.getElementById('conv-amount');
   const swapBtn = document.getElementById('conv-swap');
-
   try {
-    const res = await fetch('https://open.er-api.com/v6/latest/USD');
-    const data = await res.json();
-    exchangeRatesData = data.rates;
-
-    const currencies = Object.keys(exchangeRatesData);
-    currencies.forEach(cur => {
-      fromSelect.innerHTML += `<option value="${cur}">${cur}</option>`;
-      toSelect.innerHTML += `<option value="${cur}">${cur}</option>`;
-    });
-
-    fromSelect.value = 'USD';
-    toSelect.value = 'EUR';
-
-    fromSelect.addEventListener('change', convertCurrency);
-    toSelect.addEventListener('change', convertCurrency);
-    amountInput.addEventListener('input', convertCurrency);
-
-    swapBtn.addEventListener('click', () => {
-      const temp = fromSelect.value;
-      fromSelect.value = toSelect.value;
-      toSelect.value = temp;
-      convertCurrency();
-    });
-
+    const res = await fetch('https://open.er-api.com/v6/latest/USD'); if (!res.ok) throw new Error(`Currency service returned HTTP ${res.status}.`); const data = await res.json(); exchangeRatesData = data.rates || {}; Object.keys(exchangeRatesData).forEach(cur => { fromSelect.innerHTML += `<option value="${cur}">${cur}</option>`; toSelect.innerHTML += `<option value="${cur}">${cur}</option>`; });
+    fromSelect.value = 'USD'; toSelect.value = 'EUR'; fromSelect.addEventListener('change', convertCurrency); toSelect.addEventListener('change', convertCurrency); amountInput.addEventListener('input', convertCurrency); swapBtn.addEventListener('click', () => { const temp = fromSelect.value; fromSelect.value = toSelect.value; toSelect.value = temp; convertCurrency(); });
     document.querySelectorAll('.chip-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         amountInput.value = btn.getAttribute('data-val');
@@ -461,29 +461,49 @@ function attachOrientationListener(needle, statusEl, qiblaBearing) {
 
 /* --- PWA REGISTRATION --- */
 function initPWA() {
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(err => console.log('SW error:', err));
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register('./sw.js', { scope: './' })
+      .catch(err => console.error('Service worker registration failed:', err));
   }
 
-  let deferredPrompt;
-  const installBtn = document.getElementById('install-btn');
+  let deferredPrompt = null;
+  const installButtons = document.querySelectorAll('#install-btn, #mobile-install-btn');
+  const isInstalled = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredPrompt = e;
-    if (installBtn) installBtn.classList.remove('hidden');
+  if (isInstalled) {
+    installButtons.forEach(button => button.classList.add('hidden'));
+  }
+
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    deferredPrompt = event;
+    installButtons.forEach(button => button.classList.remove('hidden'));
   });
 
-  if (installBtn) {
-    installBtn.addEventListener('click', async () => {
+  installButtons.forEach(button => {
+    button.addEventListener('click', async () => {
       if (deferredPrompt) {
         deferredPrompt.prompt();
         const choice = await deferredPrompt.userChoice;
         if (choice.outcome === 'accepted') {
-          installBtn.classList.add('hidden');
+          installButtons.forEach(installButton => installButton.classList.add('hidden'));
         }
         deferredPrompt = null;
+        return;
+      }
+
+      const isAppleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (isAppleMobile) {
+        alert('To install SkyRate, tap the Share button in Safari, then choose “Add to Home Screen”.');
+      } else {
+        alert('To install SkyRate, use your browser menu and choose “Install app” or “Add to Home screen”. If that option is missing, open this site over HTTPS in a supported browser.');
       }
     });
-  }
+  });
+
+  window.addEventListener('appinstalled', () => {
+    installButtons.forEach(button => button.classList.add('hidden'));
+    deferredPrompt = null;
+  });
 }
