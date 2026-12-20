@@ -1,20 +1,32 @@
 {
+  "id": "./",
   "name": "SkyRate - Suite & Navigation",
   "short_name": "SkyRate",
+  "description": "Weather, currency, prayer times, Qibla, Tasbih, and navigation in one app.",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#101C19",
   "theme_color": "#101C19",
   "icons": [
     {
       "src": "icons/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "icons/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
