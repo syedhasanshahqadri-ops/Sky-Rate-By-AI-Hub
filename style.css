@@ -78,7 +78,7 @@ body {
 .sm { font-size: 0.85rem; padding: 6px 12px; }
 .hidden { display: none !important; }
 .full-width { grid-column: 1 / -1; }
-
+#weather-error { margin: 0 0 1rem; padding: 0.85rem 1rem; border: 1px solid var(--coral); border-radius: var(--radius-sm); color: var(--coral); background: color-mix(in srgb, var(--coral) 10%, transparent); }
 /* Navigation Top & Bottom */
 .top-nav {
   position: sticky;
