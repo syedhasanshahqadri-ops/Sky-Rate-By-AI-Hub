@@ -17,11 +17,18 @@ let currentWazifa = wazaifData[0];
 let tasbihRecords = {};
 let actionUndoStack = [];
 
-document.addEventListener('DOMContentLoaded', () => {
+// Robust initialization handling already-loaded DOM when scripts sit at the bottom of body
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initTasbihModule);
+} else {
+  initTasbihModule();
+}
+
+function initTasbihModule() {
   loadTasbihStorage();
   checkDailyRollover();
   initTasbihUI();
-});
+}
 
 function initTasbihUI() {
   renderWazifaList('all');
@@ -30,9 +37,9 @@ function initTasbihUI() {
   const undoBtn = document.getElementById('undo-btn');
   const resetBtn = document.getElementById('reset-btn');
 
-  countBtn.addEventListener('click', incrementCount);
-  undoBtn.addEventListener('click', undoCount);
-  resetBtn.addEventListener('click', resetCount);
+  if (countBtn) countBtn.addEventListener('click', incrementCount);
+  if (undoBtn) undoBtn.addEventListener('click', undoCount);
+  if (resetBtn) resetBtn.addEventListener('click', resetCount);
 
   setupCustomTargetHandler();
 
@@ -69,6 +76,7 @@ function checkDailyRollover() {
 
 function renderWazifaList(category) {
   const listEl = document.getElementById('wazifa-list');
+  if (!listEl) return;
   listEl.innerHTML = '';
   
   const filtered = category === 'all' ? wazaifData : wazaifData.filter(w => w.cat === category);
@@ -143,7 +151,6 @@ function undoCount() {
 function resetCount() {
   const rec = getRecord(currentWazifa.id);
   if (confirm(`Reset session count for ${currentWazifa.title}? (Current session count is ${rec.count})`)) {
-    // Save complete record state to undo stack before reset
     actionUndoStack.push({
       id: currentWazifa.id,
       count: rec.count,
@@ -194,22 +201,33 @@ function updateWazifaItemBadge(id) {
   if (item) {
     const rec = getRecord(id);
     const p = item.querySelector('p');
-    p.innerHTML = `${currentWazifa.meaning} — <strong class="accent-gold">${rec.count}/${rec.target}</strong>`;
+    if (p) {
+      p.innerHTML = `${currentWazifa.meaning} — <strong class="accent-gold">${rec.count}/${rec.target}</strong>`;
+    }
   }
 }
 
 function updateDisplay() {
   const rec = getRecord(currentWazifa.id);
 
-  document.getElementById('current-wazifa-title').textContent = currentWazifa.title;
-  document.getElementById('current-wazifa-meaning').textContent = currentWazifa.meaning;
-  document.getElementById('current-arabic-text').textContent = currentWazifa.arabic;
-  document.getElementById('counter-value').textContent = rec.count;
-  document.getElementById('counter-target-val').textContent = rec.target;
+  const titleEl = document.getElementById('current-wazifa-title');
+  const meaningEl = document.getElementById('current-wazifa-meaning');
+  const arabicEl = document.getElementById('current-arabic-text');
+  const valEl = document.getElementById('counter-value');
+  const targetEl = document.getElementById('counter-target-val');
+  const statToday = document.getElementById('stat-today');
+  const statRounds = document.getElementById('stat-rounds');
+  const statTotal = document.getElementById('stat-total');
 
-  document.getElementById('stat-today').textContent = rec.today;
-  document.getElementById('stat-rounds').textContent = rec.rounds;
-  document.getElementById('stat-total').textContent = rec.total;
+  if (titleEl) titleEl.textContent = currentWazifa.title;
+  if (meaningEl) meaningEl.textContent = currentWazifa.meaning;
+  if (arabicEl) arabicEl.textContent = currentWazifa.arabic;
+  if (valEl) valEl.textContent = rec.count;
+  if (targetEl) targetEl.textContent = rec.target;
+
+  if (statToday) statToday.textContent = rec.today;
+  if (statRounds) statRounds.textContent = rec.rounds;
+  if (statTotal) statTotal.textContent = rec.total;
 
   const circle = document.getElementById('progress-ring-circle');
   if (circle) {
