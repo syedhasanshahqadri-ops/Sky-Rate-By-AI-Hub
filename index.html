@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SkyRate - Premium Suite & Navigation Hub</title>
+  <meta name="description" content="Complete weather, currency, prayer times, digital tasbih, and navigation suite designed in Midnight Emerald and Champagne Gold.">
+  
+  <!-- PWA Manifest & Theme -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#101C19">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/favicon.png">
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=Noto+Naskh+Arabic:wght@400..700&family=Sora:wght@100..800&display=swap" rel="stylesheet">
+  
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+
+  <!-- Custom Stylesheet -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Desktop Top Navigation -->
+  <header class="top-nav desktop-only">
+    <div class="nav-brand">
+      <i class="fa-solid fa-compass-drafting accent-gold"></i>
+      <span>SkyRate</span>
+    </div>
+    <nav class="nav-links">
+      <button class="nav-btn active" data-target="weather-section"><i class="fa-solid fa-cloud-sun"></i> Weather</button>
+      <button class="nav-btn" data-target="currency-section"><i class="fa-solid fa-money-bill-transfer"></i> Currency</button>
+      <button class="nav-btn" data-target="namaz-section"><i class="fa-solid fa-mosque"></i> Namaz & Qibla</button>
+      <button class="nav-btn" data-target="counter-section"><i class="fa-solid fa-hand-holding-heart"></i> Tasbih</button>
+      <button class="nav-btn" data-target="map-section"><i class="fa-solid fa-map-location-dot"></i> Navigation</button>
+    </nav>
+    <div class="nav-actions">
+      <button id="theme-toggle" class="icon-btn" title="Toggle Theme"><i class="fa-solid fa-moon"></i></button>
+      <button id="install-btn" class="primary-btn sm hidden" title="Install App"><i class="fa-solid fa-download"></i> Install</button>
+    </div>
+  </header>
+
+  <!-- Mobile Header -->
+  <header class="mobile-header mobile-only">
+    <div class="nav-brand">
+      <i class="fa-solid fa-compass-drafting accent-gold"></i>
+      <span>SkyRate</span>
+    </div>
+    <div class="nav-actions">
+      <button id="mobile-theme-toggle" class="icon-btn" title="Toggle Theme"><i class="fa-solid fa-moon"></i></button>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="app-container">
+
+    <!-- 1. WEATHER DASHBOARD -->
+    <section id="weather-section" class="app-section active">
+      <div class="section-header">
+        <h2><i class="fa-solid fa-cloud-sun"></i> Weather Dashboard</h2>
+        <div class="search-box">
+          <input type="text" id="city-search-input" placeholder="Search city...">
+          <button id="city-search-btn" class="icon-btn"><i class="fa-solid fa-magnifying-glass"></i></button>
+          <button id="geo-locate-btn" class="icon-btn" title="Use Current Location"><i class="fa-solid fa-location-crosshairs"></i></button>
+        </div>
+      </div>
+
+      <div id="weather-loading" class="loading-state hidden">
+        <i class="fa-solid fa-spinner fa-spin"></i> Loading meteorological data...
+      </div>
+
+      <div id="weather-error" class="error-state hidden"></div>
+
+      <div id="weather-content" class="weather-grid">
+        <div class="glass-card current-weather-card">
+          <div class="weather-location-info">
+            <h3 id="w-city">Loading...</h3>
+            <p id="w-country">-</p>
+          </div>
+          <div class="current-main">
+            <div class="temp-display">
+              <span id="w-temp">--</span><span class="unit">°C</span>
+            </div>
+            <div class="condition-display">
+              <i id="w-icon" class="fa-solid fa-sun"></i>
+              <span id="w-condition">--</span>
+            </div>
+          </div>
+          <div class="weather-details-grid">
+            <div class="detail-item"><span>Feels Like</span><strong id="w-feels">--°C</strong></div>
+            <div class="detail-item"><span>Humidity</span><strong id="w-humidity">--%</strong></div>
+            <div class="detail-item"><span>Wind Speed</span><strong id="w-wind">-- km/h</strong></div>
+            <div class="detail-item"><span>Pressure</span><strong id="w-pressure">-- hPa</strong></div>
+          </div>
+        </div>
+
+        <div class="glass-card sun-card">
+          <h4><i class="fa-solid fa-sun accent-gold"></i> Solar Schedule</h4>
+          <div class="sun-times">
+            <div class="sun-time-item">
+              <i class="fa-solid fa-sunrise"></i>
+              <div><span>Sunrise</span><strong id="w-sunrise">--:--</strong></div>
+            </div>
+            <div class="sun-time-item">
+              <i class="fa-solid fa-sunset"></i>
+              <div><span>Sunset</span><strong id="w-sunset">--:--</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-card hourly-card full-width">
+          <h4><i class="fa-solid fa-clock"></i> Next 24 Hours</h4>
+          <div id="hourly-scroll" class="horizontal-scroll"></div>
+        </div>
+
+        <div class="glass-card forecast-card full-width">
+          <h4><i class="fa-solid fa-calendar-days"></i> 7-Day Outlook</h4>
+          <div id="weekly-forecast-list" class="weekly-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. CURRENCY CONVERTER -->
+    <section id="currency-section" class="app-section">
+      <div class="section-header">
+        <h2><i class="fa-solid fa-money-bill-transfer"></i> Currency Converter</h2>
+        <span class="live-badge"><i class="fa-solid fa-circle-dot"></i> Live Rates</span>
+      </div>
+
+      <div class="glass-card converter-card">
+        <div class="converter-form">
+          <div class="input-group">
+            <label for="conv-amount">Amount</label>
+            <input type="number" id="conv-amount" value="1" min="0" step="any">
+          </div>
+
+          <div class="currency-selectors">
+            <div class="input-group">
+              <label for="conv-from">From</label>
+              <select id="conv-from"></select>
+            </div>
+            <button id="conv-swap" class="icon-btn swap-btn" title="Swap Currencies"><i class="fa-solid fa-right-left"></i></button>
+            <div class="input-group">
+              <label for="conv-to">To</label>
+              <select id="conv-to"></select>
+            </div>
+          </div>
+
+          <div class="conversion-result-box">
+            <div class="result-text" id="conv-result-display">--</div>
+            <div class="rate-subtext" id="conv-rate-display">1.00 = --</div>
+          </div>
+        </div>
+
+        <div class="quick-amounts">
+          <button class="chip-btn" data-val="10">10</button>
+          <button class="chip-btn" data-val="50">50</button>
+          <button class="chip-btn" data-val="100">100</button>
+          <button class="chip-btn" data-val="500">500</button>
+          <button class="chip-btn" data-val="1000">1000</button>
+        </div>
+      </div>
+
+      <div class="glass-card popular-rates-card">
+        <h3>Popular Exchange Rates (Base USD)</h3>
+        <div id="popular-rates-grid" class="popular-grid"></div>
+      </div>
+    </section>
+
+    <!-- 3. NAMAZ / PRAYER TIMES & QIBLA -->
+    <section id="namaz-section" class="app-section">
+      <div class="section-header">
+        <h2><i class="fa-solid fa-mosque"></i> Namaz & Qibla Compass</h2>
+        <div class="location-picker">
+          <input type="text" id="namaz-city-input" placeholder="City (e.g. Mecca, London)">
+          <button id="namaz-city-btn" class="primary-btn sm">Update</button>
+        </div>
+      </div>
+
+      <div class="namaz-layout">
+        <div class="glass-card prayer-times-card">
+          <div class="next-prayer-banner">
+            <div>
+              <span class="label">Next Prayer</span>
+              <h3 id="next-prayer-name">--</h3>
+            </div>
+            <div class="countdown-box">
+              <span id="next-prayer-countdown">--:--:--</span>
+            </div>
+          </div>
+
+          <div id="prayer-list" class="prayer-list"></div>
+        </div>
+
+        <div class="glass-card qibla-card">
+          <h3><i class="fa-solid fa-kaaba accent-gold"></i> Qibla Direction</h3>
+          <div class="compass-container">
+            <div id="compass-dial" class="compass-dial">
+              <div class="compass-needle" id="compass-needle">
+                <i class="fa-solid fa-arrow-up"></i>
+              </div>
+              <div class="kaaba-icon"><i class="fa-solid fa-kaaba"></i></div>
+            </div>
+          </div>
+          <div class="compass-info">
+            <p>Bearing: <strong id="qibla-bearing">--°</strong></p>
+            <p id="compass-status">Compass status: Ready</p>
+            <button id="enable-compass" class="primary-btn sm">Calibrate / Enable Sensors</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. DIGITAL TASBIH COUNTER -->
+    <section id="counter-section" class="app-section">
+      <div class="section-header">
+        <h2><i class="fa-solid fa-hand-holding-heart"></i> Digital Tasbih Counter</h2>
+        <div class="counter-actions-top">
+          <button id="counter-settings-btn" class="icon-btn" title="Settings"><i class="fa-solid fa-gear"></i></button>
+        </div>
+      </div>
+
+      <div class="tasbih-layout">
+        <div class="glass-card category-card">
+          <div class="tabs-header">
+            <button class="tab-btn active" data-cat="all">All</button>
+            <button class="tab-btn" data-cat="durood">Durood</button>
+            <button class="tab-btn" data-cat="kalma">Kalma</button>
+            <button class="tab-btn" data-cat="zikr">Zikr</button>
+          </div>
+          <div id="wazifa-list" class="wazifa-list"></div>
+        </div>
+
+        <div class="glass-card counter-display-card">
+          <div class="wazifa-header-info">
+            <h3 id="current-wazifa-title">Subhanallah</h3>
+            <p id="current-wazifa-meaning" class="muted">Glory be to Allah</p>
+          </div>
+
+          <div id="arabic-text-container" class="arabic-text-box">
+            <p id="current-arabic-text" class="arabic-font">سُبْحَانَ ٱللَّهِ</p>
+          </div>
+
+          <div class="counter-interaction-area">
+            <button id="count-btn" class="giant-counter-btn" aria-label="Increment Counter">
+              <svg class="progress-ring" width="240" height="240">
+                <circle class="progress-ring__circle-bg" cx="120" cy="120" r="105"/>
+                <circle id="progress-ring-circle" class="progress-ring__circle" cx="120" cy="120" r="105"/>
+              </svg>
+              <div class="counter-inner-content">
+                <span id="counter-value">0</span>
+                <span class="target-label">Target: <strong id="counter-target-val">33</strong></span>
+              </div>
+            </button>
+          </div>
+
+          <div class="counter-controls-bar">
+            <button id="undo-btn" class="icon-btn lg" title="Undo"><i class="fa-solid fa-rotate-left"></i></button>
+            <button id="reset-btn" class="icon-btn lg danger" title="Reset"><i class="fa-solid fa-arrow-rotate-right"></i></button>
+          </div>
+
+          <div class="counter-stats-bar">
+            <div><span>Today</span><strong id="stat-today">0</strong></div>
+            <div><span>Rounds</span><strong id="stat-rounds">0</strong></div>
+            <div><span>Total</span><strong id="stat-total">0</strong></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. NAVIGATION AND MAPS -->
+    <section id="map-section" class="app-section">
+      <div class="section-header">
+        <h2><i class="fa-solid fa-map-location-dot"></i> Navigation & Maps</h2>
+        <div class="nav-controls-top">
+          <button id="voice-toggle-btn" class="icon-btn" title="Toggle Voice Mute"><i class="fa-solid fa-volume-high"></i></button>
+        </div>
+      </div>
+
+      <div class="map-layout">
+        <div class="glass-card map-sidebar">
+          <h3>Route Planner</h3>
+          <div class="route-inputs">
+            <div class="input-group">
+              <label for="route-from"><i class="fa-solid fa-location-dot accent-gold"></i> Start Point</label>
+              <input type="text" id="route-from" placeholder="Current GPS / Location">
+            </div>
+            <div class="input-group">
+              <label for="route-to"><i class="fa-solid fa-flag-checkered accent-emerald"></i> Destination</label>
+              <input type="text" id="route-to" placeholder="Search destination...">
+            </div>
+            <button id="calc-route-btn" class="primary-btn w-full"><i class="fa-solid fa-route"></i> Calculate Route</button>
+          </div>
+
+          <div id="route-summary" class="route-summary hidden">
+            <div class="summary-stat"><span>Distance</span><strong id="route-dist">-- km</strong></div>
+            <div class="summary-stat"><span>Est. Time</span><strong id="route-time">-- min</strong></div>
+          </div>
+
+          <div class="voice-commands-panel">
+            <h4>Voice Commands & Assistant</h4>
+            <p class="muted sm">Languages: English, Urdu</p>
+            <div class="voice-btn-row">
+              <button id="repeat-inst-btn" class="secondary-btn sm"><i class="fa-solid fa-repeat"></i> Repeat</button>
+              <button id="stop-nav-btn" class="danger-btn sm"><i class="fa-solid fa-stop"></i> End Nav</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-card map-container-card">
+          <div id="leaflet-map" class="map-view"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="bottom-nav mobile-only">
+    <button class="b-nav-btn active" data-target="weather-section">
+      <i class="fa-solid fa-cloud-sun"></i>
+      <span>Weather</span>
+    </button>
+    <button class="b-nav-btn" data-target="currency-section">
+      <i class="fa-solid fa-money-bill-transfer"></i>
+      <span>Currency</span>
+    </button>
+    <button class="b-nav-btn" data-target="namaz-section">
+      <i class="fa-solid fa-mosque"></i>
+      <span>Namaz</span>
+    </button>
+    <button class="b-nav-btn" data-target="counter-section">
+      <i class="fa-solid fa-hand-holding-heart"></i>
+      <span>Tasbih</span>
+    </button>
+    <button class="b-nav-btn" data-target="map-section">
+      <i class="fa-solid fa-map-location-dot"></i>
+      <span>Navigate</span>
+    </button>
+  </nav>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <!-- App Modules -->
+  <script src="counter.js"></script>
+  <script src="map.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
